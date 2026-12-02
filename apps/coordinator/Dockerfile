@@ -11,7 +11,8 @@ RUN apt-get update --yes && \
 
 # Set the working directory
 WORKDIR /app
-RUN npm install -g turbo
+# Keep in sync with the turbo version in package-lock.json.
+RUN npm install -g turbo@2.0.3
 COPY . .
 # Optimize caching with docker
 # https://turbo.build/repo/docs/handbook/deploying-with-docker
