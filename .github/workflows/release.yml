@@ -25,10 +25,6 @@ jobs:
     needs: e2e
     outputs:
       publishedPackages: ${{ steps.changesets.outputs.publishedPackages }}
-    # To use Turborepo Remote Caching
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
     steps:
       - name: Checkout Repo
