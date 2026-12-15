@@ -5,12 +5,8 @@ on:
     branches:
       - main
 
-# Permissions for trusted publishing (OIDC) and GitHub operations
 permissions:
-  contents: write
-  pull-requests: write
-  checks: write
-  id-token: write # Required for npm trusted publishing (OIDC)
+  contents: read
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
@@ -19,16 +15,54 @@ jobs:
     name: E2E Tests Before Release
     uses: ./.github/workflows/e2e.yml
 
+  build:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Pin npm to 11.14.1
+        run: npm install -g npm@11.14.1
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build, Lint and Test
+        run: npx turbo run build lint test --force
+
+      - name: Upload Package Builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-dist
+          path: packages/*/dist/
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Release
     runs-on: ubuntu-latest
-    needs: e2e
+    needs: [e2e, build]
+    # npm trusted publishers are bound to this environment, which only main may use.
+    environment: npm-release
+    # Permissions for trusted publishing (OIDC) and GitHub operations
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write # Required for npm trusted publishing (OIDC)
+    # No dependency code may run while this job can mint an npm token.
+    env:
+      npm_config_ignore_scripts: 'true'
     outputs:
       publishedPackages: ${{ steps.changesets.outputs.publishedPackages }}
-    # To use Turborepo Remote Caching
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
     steps:
       - name: Checkout Repo
@@ -47,6 +81,12 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Download Package Builds
+        uses: actions/download-artifact@v4
+        with:
+          name: package-dist
+          path: packages
+
       - name: Create Release Pull Request or Publish to npm
         id: changesets
         uses: changesets/action@v1
@@ -61,6 +101,8 @@ jobs:
     needs: [e2e, release]
     runs-on: ubuntu-latest
     if: contains(needs.release.outputs.publishedPackages, 'caravan-coordinator')
+    # Holds DOCKER_USERNAME and DOCKER_TOKEN; only main may use it.
+    environment: docker-release
     steps:
       - name: Parse Package Version
         id: published
@@ -69,6 +111,8 @@ jobs:
         run: echo "version=$(echo "$PUBLISHED_PACKAGES" | jq -r '.[] | select(.name=="caravan-coordinator").version')" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
