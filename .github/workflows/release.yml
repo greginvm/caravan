@@ -5,12 +5,8 @@ on:
     branches:
       - main
 
-# Permissions for trusted publishing (OIDC) and GitHub operations
 permissions:
-  contents: write
-  pull-requests: write
-  checks: write
-  id-token: write # Required for npm trusted publishing (OIDC)
+  contents: read
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
@@ -23,6 +19,11 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     needs: e2e
+    # Permissions for trusted publishing (OIDC) and GitHub operations
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write # Required for npm trusted publishing (OIDC)
     outputs:
       publishedPackages: ${{ steps.changesets.outputs.publishedPackages }}
 
@@ -65,6 +66,8 @@ jobs:
         run: echo "version=$(echo "$PUBLISHED_PACKAGES" | jq -r '.[] | select(.name=="caravan-coordinator").version')" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
