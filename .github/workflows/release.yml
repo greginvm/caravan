@@ -51,6 +51,8 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     needs: [e2e, build]
+    # npm trusted publishers are bound to this environment, which only main may use.
+    environment: npm-release
     # Permissions for trusted publishing (OIDC) and GitHub operations
     permissions:
       contents: write
@@ -99,6 +101,8 @@ jobs:
     needs: [e2e, release]
     runs-on: ubuntu-latest
     if: contains(needs.release.outputs.publishedPackages, 'caravan-coordinator')
+    # Holds DOCKER_USERNAME and DOCKER_TOKEN; only main may use it.
+    environment: docker-release
     steps:
       - name: Parse Package Version
         id: published
